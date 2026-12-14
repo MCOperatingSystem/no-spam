@@ -1,0 +1,25 @@
+{
+	"schemaVersion": 1,
+	"id": "nospam",
+	"version": "${version}",
+	"name": "No Spam",
+	"description": "Hides chat spam and server clutter, with different settings for each server.",
+	"authors": ["Kinggregv2"],
+	"contact": {
+		"sources": "https://github.com/MCOperatingSystem/No-spam"
+	},
+	"license": "GPL-3.0-or-later",
+	"environment": "client",
+	"entrypoints": {
+		"client": ["net.kinggregv.nospam.NoSpamClient"]
+	},
+	"mixins": [
+		{"config": "nospam.mixins.json", "environment": "client"}
+	],
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "${minecraft}",
+		"java": ">=${java}",
+		"fabric-api": "*"
+	}
+}
