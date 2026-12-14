@@ -1,0 +1,87 @@
+/** Checks the chat filter without Minecraft (run by the "filter tests" CI step). */
+import net.kinggregv.nospam.core.*;
+import java.util.*;
+
+public class FilterTest {
+	static int fails = 0;
+	static void eq(Object want, Object got, String what) {
+		if (!Objects.equals(want, got)) { fails++; System.out.println("FAIL " + what + ": want " + want + " got " + got); }
+	}
+	public static void main(String[] a) {
+		Set<String> names = Set.of("rip__1", "steve", "alex", "notch");
+		String me = "Kinggregv2";
+		// classifier
+		eq(Kind.PUBLIC_CHAT, Classifier.ofText("<Steve> hello", me, names), "vanilla");
+		eq(Kind.OWN, Classifier.ofText("<Kinggregv2> hello", me, names), "vanilla own");
+		eq(Kind.PUBLIC_CHAT, Classifier.ofText("[MVP+] Steve: hi", me, names), "rank chat");
+		eq(Kind.PUBLIC_CHAT, Classifier.ofText("[VIP] Unknown_Guy: hi", me, names), "rank unknown");
+		eq(Kind.PUBLIC_CHAT, Classifier.ofText("Steve » gg", me, names), "arrow chat");
+		eq(Kind.PUBLIC_CHAT, Classifier.ofText("[Lv12] [Guild] Alex [Pro]: yo", me, names), "multi tag");
+		eq(Kind.OWN, Classifier.ofText("[MVP] Kinggregv2: hi", me, names), "own rank");
+		eq(Kind.SERVER, Classifier.ofText("Map: Coral", me, names), "map");
+		eq(Kind.SERVER, Classifier.ofText("• Opponent: Rip__1", me, names), "opponent");
+		eq(Kind.SERVER, Classifier.ofText("Searching for match...", me, names), "search");
+		eq(Kind.SERVER, Classifier.ofText("Welcome to the server!", me, names), "welcome");
+		eq(Kind.DIRECT, Classifier.ofText("From [MVP+] Steve: psst", me, names), "dm from");
+		eq(Kind.OWN, Classifier.ofText("To Steve: psst", me, names), "dm to");
+		eq(Kind.DIRECT, Classifier.ofText("Steve whispers to you: psst", me, names), "whisper");
+		eq(Kind.OWN, Classifier.ofText("You whisper to Steve: psst", me, names), "whisper out");
+		eq(Kind.DIRECT, Classifier.ofText("[Steve -> me] psst", me, names), "essentials in");
+		eq(Kind.OWN, Classifier.ofText("[me -> Steve] psst", me, names), "essentials out");
+		eq(Kind.SERVER, Classifier.ofText("Total: 5 coins", me, names), "total coins");
+		eq(Kind.DIRECT, Classifier.ofChatType("minecraft:msg_command_incoming", false), "type in");
+		eq(Kind.OWN, Classifier.ofChatType("minecraft:msg_command_outgoing", false), "type out");
+		eq(Kind.PUBLIC_CHAT, Classifier.ofChatType("minecraft:chat", false), "type chat");
+		eq(Kind.OWN, Classifier.ofChatType("minecraft:chat", true), "type chat me");
+		eq(true, Classifier.mentions("hey kinggregv2 come", me), "mention");
+		eq(false, Classifier.mentions("hey kinggregv22 come", me), "no mention");
+
+		// the screenshot, three matches in a row
+		Profile p = new Profile();
+		SpamFilter f = new SpamFilter(new HashSet<>());
+		String[] block = {"Casual Cart", "• Ping Range: [Unrestricted]", "Searching for match...", "",
+			"Casual Match", "• Map: %MAP%", "• Opponent: %OPP%", "• Ping: %PING% ms", "",
+			"5...", "4...", "3...", "2...", "1...", "Match started!"};
+		String[] maps = {"Coral", "Desert", "Forest", "Snow"};
+		String[] opps = {"Rip__1", "Steve", "Alex", "Notch"};
+		long t = 0;
+		for (int round = 0; round < 4; round++) {
+			List<String> shown = new ArrayList<>();
+			for (String line : block) {
+				String l = line.replace("%MAP%", maps[round]).replace("%OPP%", opps[round]).replace("%PING%", String.valueOf(90 + round * 7));
+				Kind k = Classifier.ofText(l, me, names);
+				var r = f.check(p, k, l, me, names, t);
+				if (r == null) shown.add(l);
+				t += 100;
+			}
+			System.out.println("round " + round + " shown: " + shown);
+			t += 5 * 60_000;
+		}
+		// chat must survive
+		t += 10_000;
+		eq(null, f.check(p, Kind.PUBLIC_CHAT, "<Steve> gg", me, names, t), "chat gg");
+		eq(null, f.check(p, Kind.PUBLIC_CHAT, "<Alex> gg", me, names, t + 1), "chat gg other");
+		eq(SpamFilter.Reason.DUPLICATE, f.check(p, Kind.PUBLIC_CHAT, "<Steve> gg", me, names, t + 2), "chat dup");
+		eq(null, f.check(p, Kind.PUBLIC_CHAT, "<Steve> gg", me, names, t + 70_000), "chat dup later");
+		eq(null, f.check(p, Kind.OWN, "<Kinggregv2> 5...", me, names, t), "own countdown");
+		eq(null, f.check(p, Kind.PUBLIC_CHAT, "<Steve> 5...", me, names, t), "chat countdown");
+		// players' one-word chat as server text, repeated, must not be learned as a block label
+		// public chat hidden
+		Profile big = new Profile(); big.hidePublicChat = true;
+		SpamFilter g = new SpamFilter(new HashSet<>());
+		eq(SpamFilter.Reason.PUBLIC_CHAT, g.check(big, Kind.PUBLIC_CHAT, "[VIP] Steve: buy my stuff", me, names, 0), "big chat");
+		eq(null, g.check(big, Kind.PUBLIC_CHAT, "[VIP] Steve: hey Kinggregv2", me, names, 0), "big mention");
+		eq(null, g.check(big, Kind.DIRECT, "From Steve: hi", me, names, 0), "big dm");
+		eq(null, g.check(big, Kind.OWN, "[VIP] Kinggregv2: hi", me, names, 0), "big own");
+		big.blockedWords.add("discord.gg");
+		eq(SpamFilter.Reason.BLOCKED_WORD, g.check(big, Kind.SERVER, "Join our DISCORD.GG/abc", me, names, 0), "blocked");
+		Profile off = new Profile(); off.hideRepeating = false;
+		SpamFilter h = new SpamFilter(new HashSet<>());
+		for (int i = 0; i < 5; i++) eq(null, h.check(off, Kind.SERVER, "5...", me, names, i * 100_000L), "off " + i);
+		// important server messages that come once or twice stay
+		SpamFilter k = new SpamFilter(new HashSet<>());
+		eq(null, k.check(p, Kind.SERVER, "You died! Respawn in the lobby.", me, names, 0), "died");
+		eq(null, k.check(p, Kind.SERVER, "Note: you must verify your account first", me, names, 100), "note");
+		System.out.println(fails == 0 ? "ALL OK" : fails + " FAILED");
+	}
+}

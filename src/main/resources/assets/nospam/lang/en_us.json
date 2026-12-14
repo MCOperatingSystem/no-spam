@@ -1,0 +1,31 @@
+{
+	"key.category.nospam.main": "No Spam",
+	"key.nospam.settings": "Open No Spam settings",
+
+	"nospam.title": "No Spam",
+	"nospam.where.defaults": "default settings",
+	"nospam.where.server": "%s",
+	"nospam.own": "Own settings for this server",
+
+	"nospam.option.hidePublicChat": "Hide public chat",
+	"nospam.option.keepMentions": "Keep @mentions",
+	"nospam.option.keepOwnMessages": "Keep my messages",
+	"nospam.option.keepDirectMessages": "Keep direct messages",
+	"nospam.option.hideRepeating": "Hide repeating spam",
+	"nospam.option.hideSidebar": "Hide sidebar",
+	"nospam.option.hideBossBars": "Hide boss bars",
+	"nospam.option.hideTitles": "Hide big titles",
+	"nospam.option.hideActionBar": "Hide action bar",
+	"nospam.option.hideTutorialHints": "Hide tutorial hints",
+	"nospam.option.hideRecipePopups": "Hide recipe popups",
+	"nospam.option.hideAdvancementPopups": "Hide advancements",
+
+	"nospam.words": "Always hide messages containing:",
+	"nospam.words.hint": "word; another phrase; discord.gg",
+	"nospam.forget": "Forget learned (%s)",
+	"nospam.showHidden": "Show hidden",
+
+	"nospam.hidden.none": "No Spam hasn't hidden anything yet.",
+	"nospam.hidden.title": "Last %s of %s hidden messages:",
+	"nospam.forgot": "Forgot %s learned repeating messages for this server."
+}

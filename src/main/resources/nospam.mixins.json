@@ -1,0 +1,9 @@
+{
+	"required": true,
+	"package": "net.kinggregv.nospam.mixin",
+	"compatibilityLevel": "JAVA_21",
+	"client": ["ToastManagerMixin"],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}
