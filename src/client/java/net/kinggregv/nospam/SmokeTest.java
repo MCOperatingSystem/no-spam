@@ -1,8 +1,10 @@
 package net.kinggregv.nospam;
 
+import com.terraformersmc.modmenu.api.ModMenuApi;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.toasts.ToastManager;
 import net.minecraft.client.gui.screens.Screen;
@@ -54,6 +56,16 @@ final class SmokeTest {
 	private static String run(Minecraft mc) throws Exception {
 		if (!(screen(mc) instanceof NoSpamScreen s)) return "settings screen not open: " + screen(mc);
 		s.onClose();
+
+		if (FabricLoader.getInstance().isModLoaded("modmenu")) {
+			var ours = FabricLoader.getInstance().getEntrypointContainers("modmenu", ModMenuApi.class).stream()
+				.filter(c -> c.getProvider().getMetadata().getId().equals(NoSpamClient.ID)).toList();
+			if (ours.size() != 1) return "Mod Menu entrypoint missing";
+			if (!(ours.get(0).getEntrypoint().getModConfigScreenFactory().create(null) instanceof NoSpamScreen)) {
+				return "Mod Menu button opens the wrong screen";
+			}
+			System.out.println("[nospam smoke test] Mod Menu button checked");
+		}
 
 		if (Arrays.stream(ToastManager.class.getDeclaredMethods()).noneMatch(m -> m.getName().contains("nospam$hide"))) {
 			return "toast mixin not applied";
