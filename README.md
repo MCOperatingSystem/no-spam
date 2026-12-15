@@ -7,7 +7,7 @@ Minecraft 1.21.11, 26.1, 26.1.1, 26.1.2, 26.2, 26.3 and 26.4. Requires Fabric AP
 
 ## Settings
 
-Open them with `/nospam`, or bind **Open No Spam settings** under Controls. On a server, turn
+Open them with `/nospam`, the settings button in Mod Menu, or bind **Open No Spam settings** under Controls. On a server, turn
 on **Own settings for this server** to give it settings of its own; every other server uses the
 default settings.
 
