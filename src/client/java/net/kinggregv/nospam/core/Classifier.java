@@ -40,6 +40,8 @@ public final class Classifier {
 	 */
 	public static Kind ofText(String text, String own, Set<String> names) {
 		String s = text.strip();
+		int nl = s.indexOf('\n');
+		if (nl >= 0) s = s.substring(0, nl).strip(); // a multi-line message is judged by its first line
 		if (DM_OUT.matcher(s).find()) return Kind.OWN;
 		if (DM_IN.matcher(s).find()) return Kind.DIRECT;
 
