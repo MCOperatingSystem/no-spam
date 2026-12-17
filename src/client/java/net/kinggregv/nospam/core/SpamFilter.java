@@ -2,11 +2,11 @@ package net.kinggregv.nospam.core;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
-import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -36,6 +36,9 @@ public final class SpamFilter {
 	private static final Pattern LABEL_VALUE = Pattern.compile("^[^a-z0-9@#]{0,3}[a-z][a-z ]{0,23}:\\s*\\S+(?:\\s\\S+){0,2}$");
 	/** Lines of a block (a match info list) that arrive right after a hidden line are hidden with it. */
 	public static final long BURST_MS = 1500;
+	/** What a player said: the text after "Name: ". */
+	private static final Pattern CHAT_BODY = Pattern.compile("^.{0,80}?(?::|»|>>|>)\\s+(.+)$");
+	public static final long PILE_ON_MS = 20_000;
 	private static final Pattern SPACE = Pattern.compile("\\s+");
 
 	public enum Reason {
@@ -52,7 +55,8 @@ public final class SpamFilter {
 		}
 	}
 
-	private final Map<String, Integer> counts = new HashMap<>();
+	private final Deque<Template> templates = new ArrayDeque<>();
+	private final Deque<Map.Entry<String, Long>> bodies = new ArrayDeque<>();
 	private final Set<String> learned;
 	private final Deque<Map.Entry<String, Long>> recent = new ArrayDeque<>();
 	private long lastHidden = Long.MIN_VALUE / 2;
@@ -100,6 +104,7 @@ public final class SpamFilter {
 		if (!p.hideRepeating) return null;
 
 		if (duplicate(flat, now)) return Reason.DUPLICATE;
+		if (kind == Kind.PUBLIC_CHAT && pileOn(flat, now)) return Reason.DUPLICATE;
 		if (kind != Kind.SERVER) return null;
 
 		Reason r = repeating(flat, own, names, now);
@@ -111,13 +116,97 @@ public final class SpamFilter {
 		String shape = shape(flat, own, names);
 		if (BUILT_IN.matcher(shape).find() || BUILT_IN.matcher(flat).find()) return Reason.PREDICTABLE;
 		if (learned.contains(shape)) return Reason.LEARNED;
-		int n = counts.merge(shape, 1, Integer::sum);
-		if (n >= LEARN_AFTER) {
-			learned.add(shape);
+		String[] tokens = shape.split(" ");
+		for (String t : learned) {
+			if (t.indexOf('*') >= 0 && matches(t.split(" "), tokens)) return Reason.LEARNED;
+		}
+
+		// Count it against a similar earlier message, so "✘ Alice was banned for X" and
+		// "✘ Bob was banned for X" count as the same message once they've generalized to "✘ * was banned for X"
+		Template seen = null;
+		for (Template t : templates) {
+			String[] merged = t.merge(tokens);
+			if (merged != null) {
+				t.tokens = merged;
+				seen = t;
+				break;
+			}
+		}
+		if (seen == null) {
+			seen = new Template(tokens);
+			templates.addLast(seen);
+			while (templates.size() > 300) templates.removeFirst();
+		}
+		if (++seen.count >= LEARN_AFTER) {
+			learned.add(String.join(" ", seen.tokens));
 			return Reason.LEARNED;
 		}
 		if (now - lastHidden <= BURST_MS && LABEL_VALUE.matcher(shape).matches()) return Reason.LEARNED;
 		return null;
+	}
+
+	/** A learned shape with "*" for words that change; a trailing "**" also allows any ending. */
+	static boolean matches(String[] template, String[] tokens) {
+		boolean open = template.length > 0 && template[template.length - 1].equals("**");
+		int fixed = open ? template.length - 1 : template.length;
+		if (open ? tokens.length < fixed : tokens.length != fixed) return false;
+		for (int i = 0; i < fixed; i++) {
+			if (!template[i].equals("*") && !template[i].equals(tokens[i])) return false;
+		}
+		return true;
+	}
+
+	/** Messages seen but not learned yet, with the words that differed between them replaced by "*". */
+	private static final class Template {
+		String[] tokens;
+		int count;
+
+		Template(String[] tokens) {
+			this.tokens = tokens;
+		}
+
+		/** This template widened to cover the message, or null if they're too different. */
+		String[] merge(String[] other) {
+			if (matches(tokens, other)) return tokens;
+			boolean open = tokens[tokens.length - 1].equals("**");
+			if (!open && tokens.length == other.length) {
+				// same length: at most a quarter of the words differ (at least one), at least 2 the same
+				int diff = 0;
+				for (int i = 0; i < tokens.length; i++) if (!tokens[i].equals("*") && !tokens[i].equals(other[i])) diff++;
+				int same = tokens.length - diff;
+				if (diff <= Math.max(1, tokens.length / 4) && same >= 2) {
+					String[] out = tokens.clone();
+					for (int i = 0; i < out.length; i++) if (!out[i].equals(other[i])) out[i] = "*";
+					return out;
+				}
+			}
+			// different endings: the first 5 words match (1 may differ), both at least 6 words long
+			int fixed = open ? tokens.length - 1 : tokens.length;
+			if (fixed >= 5 && other.length >= 6 && (open || tokens.length >= 6)) {
+				int diff = 0;
+				for (int i = 0; i < 5; i++) if (!tokens[i].equals("*") && !tokens[i].equals(other[i])) diff++;
+				if (diff <= 1) {
+					String[] out = new String[6];
+					for (int i = 0; i < 5; i++) out[i] = tokens[i].equals(other[i]) ? tokens[i] : "*";
+					out[5] = "**";
+					return out;
+				}
+			}
+			return null;
+		}
+	}
+
+	/** Short chat lines lots of players send at once ("gg" after a match): only the first two show. */
+	private boolean pileOn(String flat, long now) {
+		Matcher m = CHAT_BODY.matcher(flat);
+		if (!m.find()) return false;
+		String body = m.group(1).toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+", "");
+		if (body.isEmpty() || body.length() > 12) return false;
+		while (!bodies.isEmpty() && now - bodies.peekFirst().getValue() > PILE_ON_MS) bodies.removeFirst();
+		int n = 0;
+		for (Map.Entry<String, Long> e : bodies) if (e.getKey().equals(body)) n++;
+		bodies.addLast(Map.entry(body, now));
+		return n >= 2;
 	}
 
 	private boolean duplicate(String flat, long now) {
