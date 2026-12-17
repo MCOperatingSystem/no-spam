@@ -82,6 +82,20 @@ public class FilterTest {
 		SpamFilter k = new SpamFilter(new HashSet<>());
 		eq(null, k.check(p, Kind.SERVER, "You died! Respawn in the lobby.", me, names, 0), "died");
 		eq(null, k.check(p, Kind.SERVER, "Note: you must verify your account first", me, names, 100), "note");
+		// the same match info sent as one multi-line message per match (and as sender-less chat)
+		SpamFilter m = new SpamFilter(new HashSet<>());
+		List<Boolean> shownBlocks = new ArrayList<>();
+		for (int round = 0; round < 4; round++) {
+			String msg = "Casual Match\n\u2022 Map: " + maps[round] + "\n\u2022 Opponent: " + opps[round] + "\n\u2022 Ping: " + (90 + round) + " ms";
+			Kind mk = Classifier.ofText(msg, me, names);
+			eq(Kind.SERVER, mk, "multi-line kind");
+			shownBlocks.add(m.check(p, mk, msg, me, names, round * 300_000L) == null);
+		}
+		eq(List.of(true, true, false, false), shownBlocks, "multi-line block learned");
+		eq(SpamFilter.Reason.PREDICTABLE, m.check(p, Classifier.ofText("5...\n4...", me, names), "5...\n4...", me, names, 2_000_000L), "multi countdown");
+		eq(null, m.check(p, Kind.SERVER, "Match started!\nYou are on team Red, defend the flag", me, names, 3_000_000L), "multi mixed");
+		eq(Kind.PUBLIC_CHAT, Classifier.ofText("<Steve> hi\nsecond line", me, names), "multi-line chat");
+
 		System.out.println(fails == 0 ? "ALL OK" : fails + " FAILED");
 	}
 }

@@ -73,7 +73,11 @@ public final class NoSpamClient implements ClientModInitializer {
 
 		ClientReceiveMessageEvents.ALLOW_CHAT.register((message, signed, sender, params, time) -> {
 			String type = params.chatType().unwrapKey().map(k -> k.identifier().toString()).orElse("minecraft:chat");
-			return allow(message, Classifier.ofChatType(type, isMe(sender)));
+			Kind kind = Classifier.ofChatType(type, isMe(sender));
+			// Chat without a sender ("disguised" chat: what many servers and proxies send instead of
+			// system messages) can be anything, so it's read like a system message.
+			if (sender == null && kind == Kind.PUBLIC_CHAT) kind = Classifier.ofText(message.getString(), ownName(), names);
+			return allow(message, kind);
 		});
 		ClientReceiveMessageEvents.ALLOW_GAME.register((message, overlay) -> {
 			if (overlay) return true; // action bar: hidden by the HUD setting instead

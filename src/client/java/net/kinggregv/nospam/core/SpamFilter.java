@@ -66,6 +66,22 @@ public final class SpamFilter {
 	 * @return why the line should be hidden, or null to show it
 	 */
 	public Reason check(Profile p, Kind kind, String text, String own, Set<String> names, long now) {
+		// Several lines in one message (a whole match info block): hidden only if every line would be
+		if (text.indexOf('\n') >= 0 && kind == Kind.SERVER) {
+			Reason first = null;
+			boolean shown = false;
+			for (String line : text.split("\\R")) {
+				if (line.isBlank()) continue;
+				Reason r = checkLine(p, kind, line, own, names, now); // every line, so each is counted
+				if (r == null) shown = true;
+				else if (first == null) first = r;
+			}
+			return shown ? null : first;
+		}
+		return checkLine(p, kind, text, own, names, now);
+	}
+
+	private Reason checkLine(Profile p, Kind kind, String text, String own, Set<String> names, long now) {
 		String flat = text.strip();
 		if (flat.isEmpty()) return p.hideRepeating && now - lastHidden <= BURST_MS ? Reason.LEARNED : null;
 
