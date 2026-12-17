@@ -96,6 +96,55 @@ public class FilterTest {
 		eq(null, m.check(p, Kind.SERVER, "Match started!\nYou are on team Red, defend the flag", me, names, 3_000_000L), "multi mixed");
 		eq(Kind.PUBLIC_CHAT, Classifier.ofText("<Steve> hi\nsecond line", me, names), "multi-line chat");
 
+		// Minemen Club log (Dec 17): tab list doesn't hold the chatters, chat has icons and rank words
+		Set<String> none = Set.of();
+		eq(Kind.PUBLIC_CHAT, Classifier.ofText("[item/diamond_sword@items] LT3 [\u2737] cezoh: i mean it", me, none), "mm icon rank");
+		eq(Kind.PUBLIC_CHAT, Classifier.ofText("[item/diamond_sword@items] LT3 Crowus: .a", me, none), "mm icon rank 2");
+		for (String l : new String[] {"NaPoLeOn_alex: hahah", "Doktarion34YT: nah", "_Zayro_: x", "DigitalSlime: ggs",
+				"tictacthethird: Who Want To Learn Spear Mace or Sword /msg me", "Benny204: w pftq", "h8you_: gg", "boundar1ez: gg"}) {
+			eq(Kind.PUBLIC_CHAT, Classifier.ofText(l, me, none), "mm chat " + l);
+		}
+		for (String l : new String[] {"\u25cf Host: erolshv", "\u25cf Players: 22", "Map: Coral", "Total: 5 coins", "\u2022 Ping: 101 ms",
+				"\n\u2718 FiBropl was banned by AntiGamingChair for Unfair Advantage.\n", "\n\nTournament\n \u25cf Host: erolshv\n (CLICK TO JOIN)"}) {
+			eq(Kind.SERVER, Classifier.ofText(l, me, none), "mm server " + l);
+		}
+		Profile hide = new Profile(); hide.hidePublicChat = true;
+		SpamFilter mm = new SpamFilter(new HashSet<>());
+		eq(SpamFilter.Reason.PUBLIC_CHAT, mm.check(hide, Classifier.ofText("NaPoLeOn_alex: hahah", me, none), "NaPoLeOn_alex: hahah", me, none, 0), "mm hidden");
+		// ban broadcasts with different players: learned from the 3rd
+		String[] banned = {"FiBropl", "xX_Pro_Xx", "Hacker99", "SomeGuy", "zed"};
+		List<Boolean> bans = new ArrayList<>();
+		for (int i = 0; i < banned.length; i++) {
+			String b = "\n\u2718 " + banned[i] + " was banned by AntiGamingChair for Unfair Advantage.\n";
+			bans.add(mm.check(p, Classifier.ofText(b, me, none), b, me, none, 100_000L * i) == null);
+		}
+		eq(List.of(true, true, false, false, false), bans, "ban broadcasts");
+		String odd = "\u2718 Other was banned by AntiGamingChair for Killaura.";
+		eq(SpamFilter.Reason.LEARNED, mm.check(p, Kind.SERVER, odd, me, none, 900_000L), "ban other reason");
+		// tournament adverts with different hosts and modes
+		List<Boolean> tours = new ArrayList<>();
+		String[][] tt = {{"erolshv", "Bed Fight (3v3)", "22"}, {"Steve_1", "Sumo (1v1)", "8"}, {"abc", "Boxing (2v2)", "15"}, {"qwe", "Bridge (4v4)", "30"}};
+		for (int i = 0; i < tt.length; i++) {
+			String msg = "\n\nTournament\n \u25cf Host: " + tt[i][0] + "\n \u25cf Mode: " + tt[i][1] + "\n \u25cf Players: " + tt[i][2] + "\n \u25cf Status: Waiting\n (CLICK TO JOIN)\n\n";
+			tours.add(mm.check(p, Classifier.ofText(msg, me, none), msg, me, none, 2_000_000L + 200_000L * i) == null);
+		}
+		eq(List.of(true, true, false, false), tours, "tournaments");
+		// a wave of gg: first two show
+		List<Boolean> ggs = new ArrayList<>();
+		String[] who = {"Harac_Blockpest", "Introva", "Nx1_", "h8you_", "Mplayer4884", "boundar1ez"};
+		for (int i = 0; i < who.length; i++) {
+			String l = who[i] + ": gg";
+			ggs.add(mm.check(p, Kind.PUBLIC_CHAT, l, me, none, 5_000_000L + 500L * i) == null);
+		}
+		eq(List.of(true, true, false, false, false, false), ggs, "gg wave");
+		eq(null, mm.check(p, Kind.PUBLIC_CHAT, "Introva: gg", me, none, 5_100_000L), "gg later");
+		eq(null, mm.check(p, Kind.PUBLIC_CHAT, "Doktarion34YT: i am not moling", me, none, 5_000_100L), "normal chat");
+		// different server messages that only share a few words stay apart
+		SpamFilter d = new SpamFilter(new HashSet<>());
+		eq(null, d.check(p, Kind.SERVER, "You joined the red team", me, none, 0), "diff 1");
+		eq(null, d.check(p, Kind.SERVER, "You won the game, well played", me, none, 1), "diff 2");
+		eq(null, d.check(p, Kind.SERVER, "Your stats were saved to your profile", me, none, 2), "diff 3");
+
 		System.out.println(fails == 0 ? "ALL OK" : fails + " FAILED");
 	}
 }

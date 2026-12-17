@@ -14,8 +14,18 @@ public final class Classifier {
 	private Classifier() {}
 
 	private static final String NAME = "([A-Za-z0-9_]{1,16})";
-	/** Ranks, tags and symbols before a name: "[MVP+] ", "[Lv12] ", "(Team) ", "✦ ". */
-	private static final String PREFIX = "((?:[\\[({][^\\])}]{0,32}[\\])}]\\s*|[^\\w\\s\\[({<]{1,3}\\s*)*)";
+	/**
+	 * Ranks, tags and symbols before a name: "[MVP+] ", "[Lv12] ", "(Team) ", "✦ ", "LT3 ", and icons
+	 * servers put in chat, which read as "[item/diamond_sword@items] ".
+	 */
+	private static final String PREFIX = "((?:[\\[({][^\\])}]{0,32}[\\])}]\\s*|[^\\w\\s\\[({<]{1,3}\\s*|" + "[A-Z0-9][A-Z0-9+]{1,5}\\s+" + ")*)";
+	/** A rank word ("LT3", "VIP") or a tag in brackets: a prefix only chat lines have, unlike "• Map: Coral". */
+	private static final Pattern RANK = Pattern.compile("[\\[({]|(?:^|\\s)[A-Z0-9][A-Z0-9+]{1,5}\\s");
+	/**
+	 * Looks like a player name rather than a label like "Map" or "Total": has a digit or
+	 * underscore, a capital after a small letter ("DigitalSlime"), or no capitals at all.
+	 */
+	private static final Pattern PLAYERISH = Pattern.compile(".*[0-9_].*|.*[a-z][A-Z].*|[a-z0-9_]+");
 	/** Tags after a name, before the separator: " [Guild]". */
 	private static final String SUFFIX = "(?:\\s*[\\[({][^\\])}]{0,32}[\\])}])*";
 
@@ -53,8 +63,10 @@ public final class Classifier {
 			String name = m.group(2);
 			if (own.equalsIgnoreCase(name)) return Kind.OWN;
 			if (names.contains(name.toLowerCase(Locale.ROOT))) return Kind.PUBLIC_CHAT;
-			// "[Rank] Someone: hi" from a player not in the tab list (other lobby, hidden tab list)
-			if (!m.group(1).isBlank() && m.group(1).contains("[")) return Kind.PUBLIC_CHAT;
+			// players not in the tab list (other lobby, or a tab list the server fills with its own text):
+			// "[Rank] Someone: hi", "LT3 Someone: hi", "Some_one: hi"
+			if (RANK.matcher(m.group(1)).find()) return Kind.PUBLIC_CHAT;
+			if (name.length() >= 3 && PLAYERISH.matcher(name).matches()) return Kind.PUBLIC_CHAT;
 		}
 		return Kind.SERVER;
 	}
